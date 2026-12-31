@@ -1,0 +1,402 @@
+package dev.noizzy.colourteams;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.Scoreboard;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scoreboard.Team;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+import java.util.stream.Collectors;
+
+public final class ColourTeams extends JavaPlugin implements Listener, TabExecutor {
+    private final Map<String, TeamData> teams = new LinkedHashMap<>();
+    private final Map<UUID, String> membership = new HashMap<>();
+    private final Set<UUID> teamChatToggled = new HashSet<>();
+    private File dataFile;
+    private YamlConfiguration data;
+
+    @Override
+    public void onEnable() {
+        dataFile = new File(getDataFolder(), "teams.yml");
+        loadTeams();
+        Objects.requireNonNull(getCommand("team")).setExecutor(this);
+        Objects.requireNonNull(getCommand("team")).setTabCompleter(this);
+        Objects.requireNonNull(getCommand("teamchat")).setExecutor(this);
+        Objects.requireNonNull(getCommand("teamchat")).setTabCompleter(this);
+        getServer().getPluginManager().registerEvents(this, this);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            refreshPlayer(player);
+        }
+        getLogger().info("ColourTeams enabled with " + teams.size() + " team(s).");
+    }
+
+    @Override
+    public void onDisable() {
+        saveTeams();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.setPlayerListName(null);
+        }
+    }
+
+    private void loadTeams() {
+        if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
+            getLogger().warning("Could not create plugin data folder.");
+        }
+        data = YamlConfiguration.loadConfiguration(dataFile);
+        ConfigurationSection section = data.getConfigurationSection("teams");
+        if (section == null) return;
+
+        for (String key : section.getKeys(false)) {
+            ConfigurationSection teamSection = section.getConfigurationSection(key);
+            if (teamSection == null) continue;
+            String name = teamSection.getString("name");
+            String colour = teamSection.getString("colour");
+            if (name == null || colour == null || parseColour(colour) == null) continue;
+            TeamData team = new TeamData(name, colour);
+            for (String rawUuid : teamSection.getStringList("members")) {
+                try {
+                    UUID uuid = UUID.fromString(rawUuid);
+                    if (!membership.containsKey(uuid)) {
+                        team.members.add(uuid);
+                        membership.put(uuid, key);
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    getLogger().warning("Skipping invalid player UUID in team " + name);
+                }
+            }
+            teams.put(key, team);
+        }
+        removeEmptyTeams();
+    }
+
+    private void saveTeams() {
+        if (data == null) data = new YamlConfiguration();
+        data.set("teams", null);
+        for (Map.Entry<String, TeamData> entry : teams.entrySet()) {
+            String path = "teams." + entry.getKey();
+            TeamData team = entry.getValue();
+            data.set(path + ".name", team.name);
+            data.set(path + ".colour", team.colour);
+            data.set(path + ".members", team.members.stream().map(UUID::toString).toList());
+        }
+        try {
+            data.save(dataFile);
+        } catch (IOException exception) {
+            getLogger().severe("Could not save teams.yml: " + exception.getMessage());
+        }
+    }
+
+    private void removeEmptyTeams() {
+        teams.entrySet().removeIf(entry -> entry.getValue().members.isEmpty());
+    }
+
+    private static String keyFor(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    private TextColor parseColour(String input) {
+        if (input == null) return null;
+        String value = input.trim();
+        if (value.matches("#[0-9a-fA-F]{6}")) {
+            return TextColor.fromHexString(value);
+        }
+        String normalized = value.toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+        try {
+            ChatColor legacy = ChatColor.valueOf(normalized);
+            if (legacy.isColor()) {
+                return TextColor.fromHexString(String.format("#%06X", legacy.asBungee().getColor().getRGB() & 0xFFFFFF));
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Try Adventure's named colours below.
+        }
+        NamedTextColor named = NamedTextColor.NAMES.value(normalized.toLowerCase(Locale.ROOT));
+        if (named != null) return named;
+        return null;
+    }
+
+    private String canonicalColour(String input) {
+        if (input.startsWith("#")) return input.toUpperCase(Locale.ROOT);
+        return input.toLowerCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+    }
+
+    private TeamData teamOf(UUID uuid) {
+        String key = membership.get(uuid);
+        return key == null ? null : teams.get(key);
+    }
+
+    private void refreshPlayer(Player player) {
+        TeamData teamData = teamOf(player.getUniqueId());
+        if (teamData == null) {
+            player.setPlayerListName(Component.text(player.getName()));
+            return;
+        }
+        TextColor colour = parseColour(teamData.colour);
+        Component prefix = Component.text("[" + teamData.name + "] ", colour);
+        player.setPlayerListName(prefix.append(Component.text(player.getName(), colour)));
+
+        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+        String scoreboardId = scoreboardId(teamData.name);
+        Team scoreboardTeam = scoreboard.getTeam(scoreboardId);
+        if (scoreboardTeam == null) scoreboardTeam = scoreboard.registerNewTeam(scoreboardId);
+        scoreboardTeam.prefix(prefix);
+        scoreboardTeam.color(NamedTextColor.WHITE);
+        scoreboardTeam.addEntry(player.getName());
+    }
+
+    private String scoreboardId(String teamName) {
+        return "ct" + Integer.toUnsignedString(keyFor(teamName).hashCode(), 36);
+    }
+
+    private void removeFromScoreboard(Player player) {
+        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+        for (Team scoreboardTeam : scoreboard.getTeams()) {
+            if (scoreboardTeam.getName().startsWith("ct") && scoreboardTeam.hasEntry(player.getName())) {
+                scoreboardTeam.removeEntry(player.getName());
+            }
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        refreshPlayer(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        teamChatToggled.remove(event.getPlayer().getUniqueId());
+        removeFromScoreboard(event.getPlayer());
+        saveTeams();
+    }
+
+    @EventHandler
+    public void onChat(AsyncPlayerChatEvent event) {
+        Player player = event.getPlayer();
+        TeamData teamData = teamOf(player.getUniqueId());
+        if (teamData == null) return;
+        TextColor colour = parseColour(teamData.colour);
+        Component formatted = Component.text("[" + teamData.name + "] ", colour)
+                .append(Component.text(player.getName(), colour))
+                .append(Component.text(": ", NamedTextColor.GRAY))
+                .append(LegacyComponentSerializer.legacySection().deserialize(event.getMessage()));
+        if (teamChatToggled.contains(player.getUniqueId())) {
+            event.setCancelled(true);
+            Bukkit.getScheduler().runTask(this, () -> {
+                for (UUID member : List.copyOf(teamData.members)) {
+                    Player recipient = Bukkit.getPlayer(member);
+                    if (recipient != null) recipient.sendMessage(formatted);
+                }
+            });
+        } else {
+            event.setFormat("%s");
+            event.setCancelled(true);
+            Bukkit.getScheduler().runTask(this, () -> {
+                for (Player recipient : Bukkit.getOnlinePlayers()) {
+                    recipient.sendMessage(formatted);
+                }
+            });
+        }
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("teamchat")) {
+            return handleTeamChat(sender, label, args);
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only players can use this command.");
+            return true;
+        }
+        if (args.length == 0) {
+            sendUsage(sender);
+            return true;
+        }
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "create" -> {
+                if (args.length != 3) {
+                    sender.sendMessage("Usage: /team create <colour|#HEX> <name>");
+                    return true;
+                }
+                TextColor parsed = parseColour(args[1]);
+                if (parsed == null) {
+                    sender.sendMessage("Unknown colour. Use a Minecraft colour name or #RRGGBB.");
+                    return true;
+                }
+                String teamKey = keyFor(args[2]);
+                if (teams.containsKey(teamKey)) {
+                    sender.sendMessage("A team with that name already exists.");
+                    return true;
+                }
+                String colourKey = canonicalColour(args[1]);
+                boolean used = teams.values().stream().anyMatch(t -> canonicalColour(t.colour).equalsIgnoreCase(colourKey));
+                if (used) {
+                    sender.sendMessage("That colour is already used by another team.");
+                    return true;
+                }
+                TeamData existing = teamOf(player.getUniqueId());
+                if (existing != null) {
+                    sender.sendMessage("Leave your current team before creating another.");
+                    return true;
+                }
+                TeamData created = new TeamData(args[2], args[1]);
+                String key = keyFor(args[2]);
+                teams.put(key, created);
+                created.members.add(player.getUniqueId());
+                membership.put(player.getUniqueId(), key);
+                refreshPlayer(player);
+                saveTeams();
+                sender.sendMessage(Component.text("Created team " + created.name + ".", parsed));
+            }
+            case "join" -> {
+                if (args.length != 3) {
+                    sender.sendMessage("Usage: /team join <colour|#HEX> <name>");
+                    return true;
+                }
+                String key = keyFor(args[2]);
+                TeamData target = teams.get(key);
+                if (target == null || !canonicalColour(target.colour).equalsIgnoreCase(canonicalColour(args[1]))) {
+                    sender.sendMessage("That team was not found. Check its colour and name.");
+                    return true;
+                }
+                if (teamOf(player.getUniqueId()) != null) {
+                    sender.sendMessage("Leave your current team first with /team leave.");
+                    return true;
+                }
+                target.members.add(player.getUniqueId());
+                membership.put(player.getUniqueId(), key);
+                refreshPlayer(player);
+                saveTeams();
+                sender.sendMessage(Component.text("You joined " + target.name + ".", parseColour(target.colour)));
+            }
+            case "leave" -> {
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null) {
+                    sender.sendMessage("You are not in a team.");
+                    return true;
+                }
+                current.members.remove(player.getUniqueId());
+                membership.remove(player.getUniqueId());
+                teamChatToggled.remove(player.getUniqueId());
+                removeFromScoreboard(player);
+                player.setPlayerListName(Component.text(player.getName()));
+                String oldName = current.name;
+                removeEmptyTeams();
+                saveTeams();
+                sender.sendMessage("You left " + oldName + ".");
+            }
+            case "list" -> {
+                if (teams.isEmpty()) {
+                    sender.sendMessage("There are no teams yet.");
+                    return true;
+                }
+                sender.sendMessage(Component.text("Teams (" + teams.size() + "):", NamedTextColor.GOLD));
+                for (TeamData listed : teams.values()) {
+                    sender.sendMessage(Component.text("• " + listed.name + " ", parseColour(listed.colour))
+                            .append(Component.text("(" + listed.members.size() + ")", NamedTextColor.GRAY)));
+                }
+            }
+            default -> sendUsage(sender);
+        }
+        return true;
+    }
+
+    private boolean handleTeamChat(CommandSender sender, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only players can use team chat.");
+            return true;
+        }
+        TeamData teamData = teamOf(player.getUniqueId());
+        if (teamData == null) {
+            sender.sendMessage("You must join a team first.");
+            return true;
+        }
+        if (args.length == 0 && label.equalsIgnoreCase("tc")) {
+            UUID uuid = player.getUniqueId();
+            if (teamChatToggled.remove(uuid)) {
+                sender.sendMessage("Team chat disabled. Your messages are public again.");
+            } else {
+                teamChatToggled.add(uuid);
+                sender.sendMessage("Team chat enabled. Your messages will only go to your team.");
+            }
+            return true;
+        }
+        if (args.length == 0) {
+            sender.sendMessage("Usage: /teamchat <message> (or /tc to toggle team chat)");
+            return true;
+        }
+        Component message = Component.text("[" + teamData.name + "] ", parseColour(teamData.colour))
+                .append(Component.text(player.getName(), parseColour(teamData.colour)))
+                .append(Component.text(": ", NamedTextColor.GRAY))
+                .append(Component.text(String.join(" ", args)));
+        for (UUID member : List.copyOf(teamData.members)) {
+            Player recipient = Bukkit.getPlayer(member);
+            if (recipient != null) recipient.sendMessage(message);
+        }
+        return true;
+    }
+
+    private void sendUsage(CommandSender sender) {
+        sender.sendMessage("Team commands:");
+        sender.sendMessage("/team create <colour|#HEX> <name>");
+        sender.sendMessage("/team join <colour|#HEX> <name>");
+        sender.sendMessage("/team leave");
+        sender.sendMessage("/team list");
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (command.getName().equalsIgnoreCase("teamchat")) return Collections.emptyList();
+        if (args.length == 1) {
+            return filter(List.of("create", "join", "leave", "list"), args[0]);
+        }
+        if (args.length == 2 && (args[0].equalsIgnoreCase("join") || args[0].equalsIgnoreCase("create"))) {
+            List<String> suggestions = new ArrayList<>(List.of("black", "dark_blue", "dark_green", "dark_aqua",
+                    "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua",
+                    "red", "light_purple", "yellow", "white", "#FF55FF"));
+            if (args[0].equalsIgnoreCase("join")) {
+                teams.values().forEach(t -> suggestions.add(t.colour));
+            }
+            return filter(suggestions.stream().distinct().toList(), args[1]);
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("join")) {
+            return filter(teams.values().stream()
+                    .filter(t -> canonicalColour(t.colour).equalsIgnoreCase(canonicalColour(args[1])))
+                    .map(t -> t.name).toList(), args[2]);
+        }
+        return Collections.emptyList();
+    }
+
+    private List<String> filter(List<String> values, String input) {
+        return values.stream().filter(value -> value.toLowerCase(Locale.ROOT)
+                .startsWith(input.toLowerCase(Locale.ROOT))).collect(Collectors.toList());
+    }
+
+    private static final class TeamData {
+        private final String name;
+        private final String colour;
+        private final Set<UUID> members = new LinkedHashSet<>();
+
+        private TeamData(String name, String colour) {
+            this.name = name;
+            this.colour = colour;
+        }
+    }
+}
