@@ -7,7 +7,7 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.Scoreboard;
+import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -146,12 +146,12 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private void refreshPlayer(Player player) {
         TeamData teamData = teamOf(player.getUniqueId());
         if (teamData == null) {
-            player.setPlayerListName(Component.text(player.getName()));
+            player.setPlayerListName(player.getName());
             return;
         }
         TextColor colour = parseColour(teamData.colour);
         Component prefix = Component.text("[" + teamData.name + "] ", colour);
-        player.setPlayerListName(prefix.append(Component.text(player.getName(), colour)));
+        player.setPlayerListName(LegacyComponentSerializer.legacySection().serialize(prefix.append(Component.text(player.getName(), colour))));
 
         Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
         String scoreboardId = scoreboardId(teamData.name);
