@@ -14,6 +14,8 @@ import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -31,6 +33,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private final Map<String, TeamData> teams = new LinkedHashMap<>();
     private final Map<UUID, String> membership = new HashMap<>();
     private final Set<UUID> teamChatToggled = new HashSet<>();
+    private final Map<String, Inventory> sharedChests = new HashMap<>();
     private File dataFile;
     private YamlConfiguration data;
 
@@ -97,6 +100,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             data.set(path + ".name", team.name);
             data.set(path + ".colour", team.colour);
             data.set(path + ".members", team.members.stream().map(UUID::toString).toList());
+            Inventory chest = sharedChests.get(entry.getKey());
+            if (chest != null) data.set(path + ".chest", chest.getContents());
         }
         try {
             data.save(dataFile);
@@ -302,6 +307,19 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 saveTeams();
                 sender.sendMessage("ʏᴏᴜ ʟᴇғᴛ " + oldName + ".");
             }
+            case "chest" -> {
+                if (args.length != 1) {
+                    sender.sendMessage("ᴜsᴀɢᴇ: /team chest");
+                    return true;
+                }
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null) {
+                    sender.sendMessage("ʏᴏᴜ ᴍᴜsᴛ ᴊᴏɪɴ ᴀ ᴛᴇᴀᴍ ғɪʀsᴛ.");
+                    return true;
+                }
+                String teamKey = membership.get(player.getUniqueId());
+                player.openInventory(getSharedChest(teamKey, current));
+            }
             case "list" -> {
                 if (teams.isEmpty()) {
                     sender.sendMessage("ᴛʜᴇʀᴇ ᴀʀᴇ ɴᴏ ᴛᴇᴀᴍs ʏᴇᴛ.");
@@ -353,11 +371,37 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         return true;
     }
 
+
+    private Inventory getSharedChest(String teamKey, TeamData team) {
+        Inventory existing = sharedChests.get(teamKey);
+        if (existing != null) return existing;
+
+        Inventory chest = Bukkit.createInventory(null, 54,
+                Component.text("ᴛᴇᴀᴍ ᴄʜᴇsᴛ: " + team.name));
+        List<?> saved = data.getList("teams." + teamKey + ".chest");
+        if (saved != null) {
+            for (int slot = 0; slot < Math.min(saved.size(), chest.getSize()); slot++) {
+                Object item = saved.get(slot);
+                if (item instanceof ItemStack stack) chest.setItem(slot, stack);
+            }
+        }
+        sharedChests.put(teamKey, chest);
+        return chest;
+    }
+
+    @EventHandler
+    public void onSharedChestClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (sharedChests.containsValue(event.getInventory())) {
+            saveTeams();
+        }
+    }
+
     private void sendUsage(CommandSender sender) {
         sender.sendMessage("ᴛᴇᴀᴍ ᴄᴏᴍᴍᴀɴᴅs:");
         sender.sendMessage("/team create <colour|#HEX> <name>");
         sender.sendMessage("/team join <colour|#HEX> <name>");
         sender.sendMessage("/team leave");
+        sender.sendMessage("/team chest");
         sender.sendMessage("/team list");
     }
 
@@ -365,7 +409,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("teamchat")) return Collections.emptyList();
         if (args.length == 1) {
-            return filter(List.of("create", "join", "leave", "list"), args[0]);
+            return filter(List.of("create", "join", "leave", "list", "chest"), args[0]);
         }
         if (args.length == 2 && (args[0].equalsIgnoreCase("join") || args[0].equalsIgnoreCase("create"))) {
             List<String> suggestions = new ArrayList<>(List.of("black", "dark_blue", "dark_green", "dark_aqua",
