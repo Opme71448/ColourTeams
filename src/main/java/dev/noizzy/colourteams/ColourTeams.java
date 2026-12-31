@@ -222,7 +222,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             return handleTeamChat(sender, label, args);
         }
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only players can use this command.");
+            sender.sendMessage("ᴏɴʟʏ ᴘʟᴀʏᴇʀs ᴄᴀɴ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ.");
             return true;
         }
         if (args.length == 0) {
@@ -232,28 +232,28 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "create" -> {
                 if (args.length != 3) {
-                    sender.sendMessage("Usage: /team create <colour|#HEX> <name>");
+                    sender.sendMessage("ᴜsᴀɢᴇ: /team create <colour|#HEX> <name>");
                     return true;
                 }
                 TextColor parsed = parseColour(args[1]);
                 if (parsed == null) {
-                    sender.sendMessage("Unknown colour. Use a Minecraft colour name or #RRGGBB.");
+                    sender.sendMessage("ᴜɴᴋɴᴏᴡɴ ᴄᴏʟᴏᴜʀ. ᴜsᴇ ᴀ ᴍɪɴᴇᴄʀᴀғᴛ ᴄᴏʟᴏᴜʀ ɴᴀᴍᴇ ᴏʀ #RRGGBB.");
                     return true;
                 }
                 String teamKey = keyFor(args[2]);
                 if (teams.containsKey(teamKey)) {
-                    sender.sendMessage("A team with that name already exists.");
+                    sender.sendMessage("ᴀ ᴛᴇᴀᴍ ᴡɪᴛʜ ᴛʜᴀᴛ ɴᴀᴍᴇ ᴀʟʀᴇᴀᴅʏ ᴇxɪsᴛs.");
                     return true;
                 }
                 String colourKey = canonicalColour(args[1]);
                 boolean used = teams.values().stream().anyMatch(t -> canonicalColour(t.colour).equalsIgnoreCase(colourKey));
                 if (used) {
-                    sender.sendMessage("That colour is already used by another team.");
+                    sender.sendMessage("ᴛʜᴀᴛ ᴄᴏʟᴏᴜʀ ɪs ᴀʟʀᴇᴀᴅʏ ᴜsᴇᴅ ʙʏ ᴀɴᴏᴛʜᴇʀ ᴛᴇᴀᴍ.");
                     return true;
                 }
                 TeamData existing = teamOf(player.getUniqueId());
                 if (existing != null) {
-                    sender.sendMessage("Leave your current team before creating another.");
+                    sender.sendMessage("ʟᴇᴀᴠᴇ ʏᴏᴜʀ ᴄᴜʀʀᴇɴᴛ ᴛᴇᴀᴍ ʙᴇғᴏʀᴇ ᴄʀᴇᴀᴛɪɴɢ ᴀɴᴏᴛʜᴇʀ.");
                     return true;
                 }
                 TeamData created = new TeamData(args[2], args[1]);
@@ -267,17 +267,17 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             }
             case "join" -> {
                 if (args.length != 3) {
-                    sender.sendMessage("Usage: /team join <colour|#HEX> <name>");
+                    sender.sendMessage("ᴜsᴀɢᴇ: /team join <colour|#HEX> <name>");
                     return true;
                 }
                 String key = keyFor(args[2]);
                 TeamData target = teams.get(key);
                 if (target == null || !canonicalColour(target.colour).equalsIgnoreCase(canonicalColour(args[1]))) {
-                    sender.sendMessage("That team was not found. Check its colour and name.");
+                    sender.sendMessage("ᴛʜᴀᴛ ᴛᴇᴀᴍ ᴡᴀs ɴᴏᴛ ғᴏᴜɴᴅ. ᴄʜᴇᴄᴋ ɪᴛs ᴄᴏʟᴏᴜʀ ᴀɴᴅ ɴᴀᴍᴇ.");
                     return true;
                 }
                 if (teamOf(player.getUniqueId()) != null) {
-                    sender.sendMessage("Leave your current team first with /team leave.");
+                    sender.sendMessage("ʟᴇᴀᴠᴇ ʏᴏᴜʀ ᴄᴜʀʀᴇɴᴛ ᴛᴇᴀᴍ ғɪʀsᴛ ᴡɪᴛʜ /team leave.");
                     return true;
                 }
                 target.members.add(player.getUniqueId());
@@ -289,7 +289,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             case "leave" -> {
                 TeamData current = teamOf(player.getUniqueId());
                 if (current == null) {
-                    sender.sendMessage("You are not in a team.");
+                    sender.sendMessage("ʏᴏᴜ ᴀʀᴇ ɴᴏᴛ ɪɴ ᴀ ᴛᴇᴀᴍ.");
                     return true;
                 }
                 current.members.remove(player.getUniqueId());
@@ -300,14 +300,14 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 String oldName = current.name;
                 removeEmptyTeams();
                 saveTeams();
-                sender.sendMessage("You left " + oldName + ".");
+                sender.sendMessage("ʏᴏᴜ ʟᴇғᴛ " + oldName + ".");
             }
             case "list" -> {
                 if (teams.isEmpty()) {
-                    sender.sendMessage("There are no teams yet.");
+                    sender.sendMessage("ᴛʜᴇʀᴇ ᴀʀᴇ ɴᴏ ᴛᴇᴀᴍs ʏᴇᴛ.");
                     return true;
                 }
-                sender.sendMessage(Component.text("Teams (" + teams.size() + "):", NamedTextColor.GOLD));
+                sender.sendMessage(Component.text("ᴛᴇᴀᴍs (" + teams.size() + "):", NamedTextColor.GOLD));
                 for (TeamData listed : teams.values()) {
                     sender.sendMessage(Component.text("• " + listed.name + " ", parseColour(listed.colour))
                             .append(Component.text("(" + listed.members.size() + ")", NamedTextColor.GRAY)));
@@ -320,26 +320,26 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
 
     private boolean handleTeamChat(CommandSender sender, String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only players can use team chat.");
+            sender.sendMessage("ᴏɴʟʏ ᴘʟᴀʏᴇʀs ᴄᴀɴ ᴜsᴇ ᴛᴇᴀᴍ ᴄʜᴀᴛ.");
             return true;
         }
         TeamData teamData = teamOf(player.getUniqueId());
         if (teamData == null) {
-            sender.sendMessage("You must join a team first.");
+            sender.sendMessage("ʏᴏᴜ ᴍᴜsᴛ ᴊᴏɪɴ ᴀ ᴛᴇᴀᴍ ғɪʀsᴛ.");
             return true;
         }
         if (args.length == 0 && label.equalsIgnoreCase("tc")) {
             UUID uuid = player.getUniqueId();
             if (teamChatToggled.remove(uuid)) {
-                sender.sendMessage("Team chat disabled. Your messages are public again.");
+                sender.sendMessage("ᴛᴇᴀᴍ ᴄʜᴀᴛ ᴅɪsᴀʙʟᴇᴅ. ʏᴏᴜʀ ᴍᴇssᴀɢᴇs ᴀʀᴇ ᴘᴜʙʟɪᴄ ᴀɢᴀɪɴ.");
             } else {
                 teamChatToggled.add(uuid);
-                sender.sendMessage("Team chat enabled. Your messages will only go to your team.");
+                sender.sendMessage("ᴛᴇᴀᴍ ᴄʜᴀᴛ ᴇɴᴀʙʟᴇᴅ. ʏᴏᴜʀ ᴍᴇssᴀɢᴇs ᴡɪʟʟ ᴏɴʟʏ ɢᴏ ᴛᴏ ʏᴏᴜʀ ᴛᴇᴀᴍ.");
             }
             return true;
         }
         if (args.length == 0) {
-            sender.sendMessage("Usage: /teamchat <message> (or /tc to toggle team chat)");
+            sender.sendMessage("ᴜsᴀɢᴇ: /teamchat <message> (ᴏʀ /tc ᴛᴏ ᴛᴏɢɢʟᴇ ᴛᴇᴀᴍ ᴄʜᴀᴛ)");
             return true;
         }
         Component message = Component.text("[" + teamData.name + "] ", parseColour(teamData.colour))
@@ -354,7 +354,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     }
 
     private void sendUsage(CommandSender sender) {
-        sender.sendMessage("Team commands:");
+        sender.sendMessage("ᴛᴇᴀᴍ ᴄᴏᴍᴍᴀɴᴅs:");
         sender.sendMessage("/team create <colour|#HEX> <name>");
         sender.sendMessage("/team join <colour|#HEX> <name>");
         sender.sendMessage("/team leave");
