@@ -3,6 +3,7 @@ package dev.noizzy.colourteams;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -38,6 +39,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private final Set<UUID> teamChatToggled = new HashSet<>();
     private final Map<String, Inventory> sharedChests = new HashMap<>();
     private final Set<UUID> teamMenus = new HashSet<>();
+    private final Map<UUID, String> pendingRequests = new HashMap<>();
     private File dataFile;
     private YamlConfiguration data;
 
@@ -90,6 +92,11 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                     getLogger().warning("Skipping invalid player UUID in team " + name);
                 }
             }
+            String owner = teamSection.getString("owner");
+            if (owner != null) {
+                try { team.owner = UUID.fromString(owner); } catch (IllegalArgumentException ignored) { }
+            }
+            if (team.owner == null && !team.members.isEmpty()) team.owner = team.members.iterator().next();
             teams.put(key, team);
         }
         for (Map.Entry<String, TeamData> entry : teams.entrySet()) {
@@ -106,6 +113,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             TeamData team = entry.getValue();
             data.set(path + ".name", team.name);
             data.set(path + ".colour", team.colour);
+            data.set(path + ".owner", team.owner == null ? null : team.owner.toString());
             data.set(path + ".members", team.members.stream().map(UUID::toString).toList());
             Inventory chest = sharedChests.get(entry.getKey());
             if (chest != null) data.set(path + ".chest", chest.getContents());
@@ -273,6 +281,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 String key = keyFor(args[2]);
                 teams.put(key, created);
                 created.members.add(player.getUniqueId());
+                created.owner = player.getUniqueId();
                 membership.put(player.getUniqueId(), key);
                 refreshPlayer(player);
                 saveTeams();
@@ -294,11 +303,23 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                     sender.sendMessage("ʟᴇᴀᴠᴇ ʏᴏᴜʀ ᴄᴜʀʀᴇɴᴛ ᴛᴇᴀᴍ ғɪʀsᴛ ᴡɪᴛʜ /team leave.");
                     return true;
                 }
-                target.members.add(player.getUniqueId());
-                membership.put(player.getUniqueId(), key);
-                refreshPlayer(player);
-                saveTeams();
-                sender.sendMessage(Component.text("You joined " + target.name + ".", parseColour(target.colour)));
+                if (target.members.contains(player.getUniqueId())) {
+                    sender.sendMessage("You are already in that team.");
+                    return true;
+                }
+                if (target.owner == null || Bukkit.getPlayer(target.owner) == null) {
+                    sender.sendMessage("The team owner is offline. Try again later.");
+                    return true;
+                }
+                pendingRequests.put(player.getUniqueId(), key);
+                Player ownerPlayer = Bukkit.getPlayer(target.owner);
+                ownerPlayer.sendMessage(Component.text(player.getName() + " wants to join " + target.name + ". ", parseColour(target.colour)));
+                ownerPlayer.sendMessage(Component.text("[ACCEPT]", NamedTextColor.GREEN)
+                        .clickEvent(ClickEvent.runCommand("/team accept " + player.getName()))
+                        .append(Component.text("  "))
+                        .append(Component.text("[REJECT]", NamedTextColor.RED)
+                                .clickEvent(ClickEvent.runCommand("/team reject " + player.getName()))));
+                sender.sendMessage("Join request sent to " + target.name + "'s owner.");
             }
             case "leave" -> {
                 TeamData current = teamOf(player.getUniqueId());
@@ -315,6 +336,39 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 removeEmptyTeams();
                 saveTeams();
                 sender.sendMessage("ʏᴏᴜ ʟᴇғᴛ " + oldName + ".");
+            }
+            case "accept", "reject" -> {
+                if (args.length != 2) {
+                    sender.sendMessage("Usage: /team " + args[0] + " <player>");
+                    return true;
+                }
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null || !player.getUniqueId().equals(current.owner)) {
+                    sender.sendMessage("Only the team owner can approve join requests.");
+                    return true;
+                }
+                Player requester = Bukkit.getPlayerExact(args[1]);
+                if (requester == null || !keyFor(current.name).equals(pendingRequests.get(requester.getUniqueId()))) {
+                    sender.sendMessage("No pending request from that player.");
+                    return true;
+                }
+                pendingRequests.remove(requester.getUniqueId());
+                if (args[0].equalsIgnoreCase("reject")) {
+                    requester.sendMessage("Your request to join " + current.name + " was rejected.");
+                    sender.sendMessage("Join request rejected.");
+                    return true;
+                }
+                if (teamOf(requester.getUniqueId()) != null) {
+                    sender.sendMessage("That player has joined another team already.");
+                    requester.sendMessage("Your join request could not be accepted because you are already in a team.");
+                    return true;
+                }
+                current.members.add(requester.getUniqueId());
+                membership.put(requester.getUniqueId(), keyFor(current.name));
+                refreshPlayer(requester);
+                saveTeams();
+                requester.sendMessage("Your request to join " + current.name + " was accepted!");
+                sender.sendMessage("Accepted " + requester.getName() + "'s request.");
             }
             case "invite" -> {
                 if (args.length != 2) {
@@ -407,7 +461,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private void openTeamMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 54, Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"));
         menu.setItem(0, menuItem(Material.NETHER_STAR, "ᴄʀᴇᴀᴛᴇ ᴀ ᴛᴇᴀᴍ", "Use /team create <colour> <name>"));
-        menu.setItem(4, menuItem(Material.BOOK, "ᴀᴠᴀɪʟᴀʙʟᴇ ᴛᴇᴀᴍs", "Click a team to join instantly"));
+        menu.setItem(4, menuItem(Material.BOOK, "ᴀᴠᴀɪʟᴀʙʟᴇ ᴛᴇᴀᴍs", "Click a team to request to join"));
         if (teamOf(player.getUniqueId()) != null) {
             menu.setItem(45, menuItem(Material.BARRIER, "ʟᴇᴀᴠᴇ ᴛᴇᴀᴍ", "Click to leave your current team"));
             menu.setItem(49, menuItem(Material.CHEST, "ᴛᴇᴀᴍ ᴄʜᴇsᴛ", "Click to open shared storage"));
@@ -416,7 +470,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         int slot = 9;
         for (TeamData team : teams.values()) {
             if (slot >= 45) break;
-            menu.setItem(slot++, menuItem(Material.WHITE_BANNER, team.name, "Colour: " + team.colour, "Members: " + team.members.size(), "Click to join"));
+            menu.setItem(slot++, menuItem(Material.WHITE_BANNER, team.name, "Colour: " + team.colour, "Members: " + team.members.size(), "Click to request to join"));
         }
         teamMenus.add(player.getUniqueId());
         player.openInventory(menu);
@@ -497,6 +551,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         sender.sendMessage("/team leave");
         sender.sendMessage("/team chest");
         sender.sendMessage("/team invite <player>");
+        sender.sendMessage("/team accept <player> /team reject <player>");
         sender.sendMessage("/team list");
     }
 
@@ -504,7 +559,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("teamchat")) return Collections.emptyList();
         if (args.length == 1) {
-            return filter(List.of("create", "join", "leave", "list", "chest"), args[0]);
+            return filter(List.of("create", "join", "leave", "list", "chest", "invite", "accept", "reject"), args[0]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
             return filter(teams.values().stream().map(t -> t.name).toList(), args[1]);
@@ -534,6 +589,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private static final class TeamData {
         private final String name;
         private final String colour;
+        private UUID owner;
         private final Set<UUID> members = new LinkedHashSet<>();
 
         private TeamData(String name, String colour) {
