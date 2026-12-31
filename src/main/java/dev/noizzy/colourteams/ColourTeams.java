@@ -88,6 +88,9 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             }
             teams.put(key, team);
         }
+        for (Map.Entry<String, TeamData> entry : teams.entrySet()) {
+            getSharedChest(entry.getKey(), entry.getValue());
+        }
         removeEmptyTeams();
     }
 
@@ -112,6 +115,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
 
     private void removeEmptyTeams() {
         teams.entrySet().removeIf(entry -> entry.getValue().members.isEmpty());
+        sharedChests.keySet().retainAll(teams.keySet());
     }
 
     private static String keyFor(String name) {
