@@ -16,6 +16,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.Material;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -34,6 +37,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private final Map<UUID, String> membership = new HashMap<>();
     private final Set<UUID> teamChatToggled = new HashSet<>();
     private final Map<String, Inventory> sharedChests = new HashMap<>();
+    private final Set<UUID> teamMenus = new HashSet<>();
     private File dataFile;
     private YamlConfiguration data;
 
@@ -235,7 +239,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             return true;
         }
         if (args.length == 0) {
-            sendUsage(sender);
+            openTeamMenu(player);
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -275,13 +279,14 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 sender.sendMessage(Component.text("Created team " + created.name + ".", parsed));
             }
             case "join" -> {
-                if (args.length != 3) {
-                    sender.sendMessage("ᴜsᴀɢᴇ: /team join <colour|#HEX> <name>");
+                if (args.length != 2 && args.length != 3) {
+                    sender.sendMessage("Usage: /team join <team> (or /team join <colour> <team>)");
                     return true;
                 }
-                String key = keyFor(args[2]);
+                String teamName = args.length == 2 ? args[1] : args[2];
+                String key = keyFor(teamName);
                 TeamData target = teams.get(key);
-                if (target == null || !canonicalColour(target.colour).equalsIgnoreCase(canonicalColour(args[1]))) {
+                if (target == null || (args.length == 3 && !canonicalColour(target.colour).equalsIgnoreCase(canonicalColour(args[1])))) {
                     sender.sendMessage("ᴛʜᴀᴛ ᴛᴇᴀᴍ ᴡᴀs ɴᴏᴛ ғᴏᴜɴᴅ. ᴄʜᴇᴄᴋ ɪᴛs ᴄᴏʟᴏᴜʀ ᴀɴᴅ ɴᴀᴍᴇ.");
                     return true;
                 }
@@ -310,6 +315,29 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 removeEmptyTeams();
                 saveTeams();
                 sender.sendMessage("ʏᴏᴜ ʟᴇғᴛ " + oldName + ".");
+            }
+            case "invite" -> {
+                if (args.length != 2) {
+                    sender.sendMessage("Usage: /team invite <player>");
+                    return true;
+                }
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null) {
+                    sender.sendMessage("Join a team before inviting players.");
+                    return true;
+                }
+                Player invited = Bukkit.getPlayerExact(args[1]);
+                if (invited == null) {
+                    sender.sendMessage("Player is not online.");
+                    return true;
+                }
+                if (teamOf(invited.getUniqueId()) != null) {
+                    sender.sendMessage("That player is already in a team.");
+                    return true;
+                }
+                invited.sendMessage(Component.text(player.getName() + " invited you to join " + current.name + ".", parseColour(current.colour)));
+                invited.sendMessage(Component.text("Type /team join " + current.name + " to join instantly. No accept command needed.", NamedTextColor.YELLOW));
+                sender.sendMessage("Invite sent to " + invited.getName() + ".");
             }
             case "chest" -> {
                 if (args.length != 1) {
@@ -376,6 +404,68 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     }
 
 
+    private void openTeamMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 54, Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"));
+        menu.setItem(0, menuItem(Material.NETHER_STAR, "ᴄʀᴇᴀᴛᴇ ᴀ ᴛᴇᴀᴍ", "Use /team create <colour> <name>"));
+        menu.setItem(4, menuItem(Material.BOOK, "ᴀᴠᴀɪʟᴀʙʟᴇ ᴛᴇᴀᴍs", "Click a team to join instantly"));
+        if (teamOf(player.getUniqueId()) != null) {
+            menu.setItem(45, menuItem(Material.BARRIER, "ʟᴇᴀᴠᴇ ᴛᴇᴀᴍ", "Click to leave your current team"));
+            menu.setItem(49, menuItem(Material.CHEST, "ᴛᴇᴀᴍ ᴄʜᴇsᴛ", "Click to open shared storage"));
+            menu.setItem(53, menuItem(Material.PAPER, "ɪɴᴠɪᴛᴇ ᴘʟᴀʏᴇʀ", "Use /team invite <player>"));
+        }
+        int slot = 9;
+        for (TeamData team : teams.values()) {
+            if (slot >= 45) break;
+            menu.setItem(slot++, menuItem(Material.WHITE_BANNER, team.name, "Colour: " + team.colour, "Members: " + team.members.size(), "Click to join"));
+        }
+        teamMenus.add(player.getUniqueId());
+        player.openInventory(menu);
+    }
+
+    private ItemStack menuItem(Material material, String name, String... lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(name);
+            meta.setLore(Arrays.asList(lore));
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    @EventHandler
+    public void onTeamMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !teamMenus.contains(player.getUniqueId())) return;
+        if (!event.getView().title().equals(Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"))) return;
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+        int slot = event.getRawSlot();
+        if (slot == 45) {
+            player.closeInventory();
+            player.performCommand("team leave");
+            return;
+        }
+        if (slot == 49) {
+            player.closeInventory();
+            player.performCommand("team chest");
+            return;
+        }
+        if (slot >= 9 && slot < 45) {
+            ItemStack clicked = event.getCurrentItem();
+            if (clicked == null || !clicked.hasItemMeta()) return;
+            String teamName = clicked.getItemMeta().getDisplayName();
+            if (teams.containsKey(keyFor(teamName))) {
+                player.closeInventory();
+                player.performCommand("team join " + teamName);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onTeamMenuClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (event.getPlayer() instanceof Player player) teamMenus.remove(player.getUniqueId());
+    }
+
     private Inventory getSharedChest(String teamKey, TeamData team) {
         Inventory existing = sharedChests.get(teamKey);
         if (existing != null) return existing;
@@ -406,6 +496,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         sender.sendMessage("/team join <colour|#HEX> <name>");
         sender.sendMessage("/team leave");
         sender.sendMessage("/team chest");
+        sender.sendMessage("/team invite <player>");
         sender.sendMessage("/team list");
     }
 
@@ -415,7 +506,10 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         if (args.length == 1) {
             return filter(List.of("create", "join", "leave", "list", "chest"), args[0]);
         }
-        if (args.length == 2 && (args[0].equalsIgnoreCase("join") || args[0].equalsIgnoreCase("create"))) {
+        if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
+            return filter(teams.values().stream().map(t -> t.name).toList(), args[1]);
+        }
+        if (args.length == 2 && (args[0].equalsIgnoreCase("create") || args[0].equalsIgnoreCase("invite"))) {
             List<String> suggestions = new ArrayList<>(List.of("black", "dark_blue", "dark_green", "dark_aqua",
                     "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua",
                     "red", "light_purple", "yellow", "white", "#FF55FF"));
