@@ -218,6 +218,11 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 .append(Component.text(player.getName(), colour))
                 .append(Component.text(": ", NamedTextColor.GRAY))
                 .append(LegacyComponentSerializer.legacySection().deserialize(event.getMessage()));
+
+        // AsyncPlayerChatEvent is cancelled below, so Paper will not log this message.
+        // Log it here to keep team members' chat visible in the server console.
+        getLogger().info("[Chat] [" + teamData.name + "] " + player.getName() + ": " + event.getMessage());
+
         if (teamChatToggled.contains(player.getUniqueId())) {
             event.setCancelled(true);
             Bukkit.getScheduler().runTask(this, () -> {
