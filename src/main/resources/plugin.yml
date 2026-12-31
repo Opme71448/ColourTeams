@@ -1,0 +1,19 @@
+name: ColourTeams
+version: '${version}'
+main: dev.noizzy.colourteams.ColourTeams
+api-version: '26.3'
+author: Noizzy
+description: Create coloured player teams with team chat and persistent membership.
+commands:
+  team:
+    description: Create, join, leave, and list teams.
+    usage: /team <create|join|leave|list>
+    aliases: [teams]
+  teamchat:
+    description: Send a message to your team or toggle team chat with /tc.
+    usage: /teamchat <message>
+    aliases: [tc]
+permissions:
+  colourteams.admin:
+    description: Administer ColourTeams.
+    default: op
