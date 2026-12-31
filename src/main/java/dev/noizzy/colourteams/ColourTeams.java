@@ -296,7 +296,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 membership.remove(player.getUniqueId());
                 teamChatToggled.remove(player.getUniqueId());
                 removeFromScoreboard(player);
-                player.setPlayerListName(Component.text(player.getName()));
+                player.setPlayerListName(player.getName());
                 String oldName = current.name;
                 removeEmptyTeams();
                 saveTeams();
