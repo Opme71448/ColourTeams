@@ -281,7 +281,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (command.getName().equalsIgnoreCase("voidcore")) {
-            if (!sender.hasPermission("colourteams.admin")) {
+            if (!(sender.hasPermission("voidcore.admin") || sender.hasPermission("colourteams.admin"))) {
                 sender.sendMessage("You do not have permission to use the VoidCore admin panel.");
                 return true;
             }
