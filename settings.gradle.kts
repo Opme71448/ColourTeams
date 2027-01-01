@@ -1,1 +1,1 @@
-rootProject.name = "ColourTeams"
+rootProject.name = "VoidCore"
