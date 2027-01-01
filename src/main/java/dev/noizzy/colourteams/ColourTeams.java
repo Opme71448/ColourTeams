@@ -98,6 +98,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             }
             if (team.owner == null && !team.members.isEmpty()) team.owner = team.members.iterator().next();
             team.activity.addAll(teamSection.getStringList("activity"));
+            team.colourChangeUsed = teamSection.getBoolean("colour-change-used", false);
             teams.put(key, team);
         }
         for (Map.Entry<String, TeamData> entry : teams.entrySet()) {
@@ -117,6 +118,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             data.set(path + ".owner", team.owner == null ? null : team.owner.toString());
             data.set(path + ".members", team.members.stream().map(UUID::toString).toList());
             data.set(path + ".activity", team.activity);
+            data.set(path + ".colour-change-used", team.colourChangeUsed);
             Inventory chest = sharedChests.get(entry.getKey());
             if (chest != null) data.set(path + ".chest", chest.getContents());
         }
@@ -358,6 +360,48 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                                 .clickEvent(ClickEvent.runCommand("/team reject " + player.getName()))));
                 sender.sendMessage("Join request sent to " + target.name + "'s owner.");
             }
+            case "colour", "color" -> {
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null || !player.getUniqueId().equals(current.owner)) {
+                    sender.sendMessage("Only the team owner can change the team colour.");
+                    return true;
+                }
+                if (current.colourChangeUsed) {
+                    sender.sendMessage("Your team has already used its one-time colour change.");
+                    return true;
+                }
+                if (args.length == 1) {
+                    openColourMenu(player);
+                    return true;
+                }
+                if (args.length != 2) {
+                    sender.sendMessage("Usage: /team colour <colour|#HEX>");
+                    return true;
+                }
+                TextColor parsed = parseColour(args[1]);
+                if (parsed == null) {
+                    sender.sendMessage("Unknown colour. Use a Minecraft colour, extra colour, or #RRGGBB.");
+                    return true;
+                }
+                String newColour = canonicalColour(args[1]);
+                boolean used = teams.values().stream().filter(t -> t != current)
+                        .anyMatch(t -> canonicalColour(t.colour).equalsIgnoreCase(newColour));
+                if (used) {
+                    sender.sendMessage("That colour is already used by another team.");
+                    return true;
+                }
+                current.colour = args[1];
+                current.colourChangeUsed = true;
+                for (UUID memberId : List.copyOf(current.members)) {
+                    Player member = Bukkit.getPlayer(memberId);
+                    if (member != null) refreshPlayer(member);
+                }
+                recordActivity(current, player.getName() + " changed the team colour to " + args[1] + ".");
+                notifyTeam(current, "The team colour was changed to " + args[1] + ".");
+                saveTeams();
+                player.closeInventory();
+                sender.sendMessage(Component.text("Team colour changed. This one-time change has been used.", parsed));
+            }
             case "leave" -> {
                 TeamData current = teamOf(player.getUniqueId());
                 if (current == null) {
@@ -598,6 +642,9 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         menu.setItem(4, menuItem(Material.BOOK, "ᴀᴠᴀɪʟᴀʙʟᴇ ᴛᴇᴀᴍs", "Click a team to request to join"));
         if (teamOf(player.getUniqueId()) != null) {
             menu.setItem(45, menuItem(Material.BARRIER, "ʟᴇᴀᴠᴇ ᴛᴇᴀᴍ", "Click to leave your current team"));
+            TeamData current = teamOf(player.getUniqueId());
+            menu.setItem(46, menuItem(Material.PAINTING, "ᴄʜᴀɴɢᴇ ᴛᴇᴀᴍ ᴄᴏʟᴏᴜʀ",
+                    current.colourChangeUsed ? "One-time change already used" : "Owner only — one-time change"));
             menu.setItem(49, menuItem(Material.CHEST, "ᴛᴇᴀᴍ ᴄʜᴇsᴛ", "Click to open shared storage"));
             menu.setItem(53, menuItem(Material.PAPER, "ɪɴᴠɪᴛᴇ ᴘʟᴀʏᴇʀ", "Use /team invite <player>"));
         }
@@ -621,16 +668,63 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         return item;
     }
 
+    private void openColourMenu(Player player) {
+        TeamData current = teamOf(player.getUniqueId());
+        if (current == null || !player.getUniqueId().equals(current.owner)) {
+            player.sendMessage("Only the team owner can change the team colour.");
+            return;
+        }
+        if (current.colourChangeUsed) {
+            player.sendMessage("Your team has already used its one-time colour change.");
+            return;
+        }
+        Inventory menu = Bukkit.createInventory(null, 54, Component.text("ᴄʜᴀɴɢᴇ ᴛᴇᴀᴍ ᴄᴏʟᴏᴜʀ"));
+        List<String> colours = List.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red",
+                "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red",
+                "light_purple", "yellow", "white", "silver", "light_gray", "dark_silver", "rose_gold",
+                "golden", "bronze", "copper", "navy", "teal", "turquoise", "lime", "mint", "coral",
+                "salmon", "peach", "lavender", "violet", "indigo", "crimson", "maroon", "chocolate",
+                "beige", "ivory", "charcoal", "slate");
+        int slot = 0;
+        for (String colour : colours) {
+            ItemStack item = new ItemStack(Material.WHITE_WOOL);
+            ItemMeta meta = item.getItemMeta();
+            if (meta != null) {
+                meta.setDisplayName(colour);
+                meta.setLore(List.of("Click to use this colour once"));
+                item.setItemMeta(meta);
+            }
+            menu.setItem(slot++, item);
+        }
+        teamMenus.add(player.getUniqueId());
+        player.openInventory(menu);
+    }
+
     @EventHandler
     public void onTeamMenuClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player) || !teamMenus.contains(player.getUniqueId())) return;
-        if (!event.getView().title().equals(Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"))) return;
+        boolean mainMenu = event.getView().title().equals(Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"));
+        boolean colourMenu = event.getView().title().equals(Component.text("ᴄʜᴀɴɢᴇ ᴛᴇᴀᴍ ᴄᴏʟᴏᴜʀ"));
+        if (!mainMenu && !colourMenu) return;
         event.setCancelled(true);
         if (event.getClickedInventory() != event.getView().getTopInventory()) return;
         int slot = event.getRawSlot();
+        if (colourMenu) {
+            ItemStack clicked = event.getCurrentItem();
+            if (clicked == null || !clicked.hasItemMeta()) return;
+            String colour = clicked.getItemMeta().getDisplayName();
+            player.closeInventory();
+            player.performCommand("team colour " + colour);
+            return;
+        }
         if (slot == 45) {
             player.closeInventory();
             player.performCommand("team leave");
+            return;
+        }
+        if (slot == 46) {
+            player.closeInventory();
+            player.performCommand("team colour");
             return;
         }
         if (slot == 49) {
@@ -687,6 +781,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         sender.sendMessage("/team invite <player>");
         sender.sendMessage("/team accept <player> /team reject <player>");
         sender.sendMessage("/team kick <player>");
+        sender.sendMessage("/team colour (owner only; one-time change)");
         sender.sendMessage("/team locate");
         sender.sendMessage("/team log");
         sender.sendMessage("/team disable (owner only; confirm to delete)");
@@ -697,7 +792,14 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("teamchat")) return Collections.emptyList();
         if (args.length == 1) {
-            return filter(List.of("create", "join", "leave", "list", "chest", "invite", "accept", "reject", "kick", "locate", "log", "disable"), args[0]);
+            return filter(List.of("create", "join", "leave", "list", "chest", "invite", "accept", "reject", "kick", "colour", "locate", "log", "disable"), args[0]);
+        }
+        if (args.length == 2 && (args[0].equalsIgnoreCase("colour") || args[0].equalsIgnoreCase("color"))) {
+            return filter(List.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple",
+                    "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow",
+                    "white", "silver", "light_gray", "dark_silver", "rose_gold", "golden", "bronze", "copper",
+                    "navy", "teal", "turquoise", "lime", "mint", "coral", "salmon", "peach", "lavender",
+                    "violet", "indigo", "crimson", "maroon", "chocolate", "beige", "ivory", "charcoal", "slate"), args[1]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
             return filter(teams.values().stream().map(t -> t.name).toList(), args[1]);
@@ -752,7 +854,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
 
     private static final class TeamData {
         private final String name;
-        private final String colour;
+        private String colour;
+        private boolean colourChangeUsed;
         private UUID owner;
         private final Set<UUID> members = new LinkedHashSet<>();
         private final List<String> activity = new ArrayList<>();
