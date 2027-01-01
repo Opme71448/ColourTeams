@@ -83,7 +83,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
 
         if (dataFile.isFile()) {
             YamlConfiguration current = YamlConfiguration.loadConfiguration(dataFile);
-            ConfigurationSection currentTeams = current.getConfigurationSection("teams);
+            ConfigurationSection currentTeams = current.getConfigurationSection("teams");
             if (currentTeams != null && !currentTeams.getKeys(false).isEmpty()) {
                 getLogger().info("Existing VoidCore team data found; legacy migration skipped.");
                 return;
