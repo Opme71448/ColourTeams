@@ -656,6 +656,77 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
 
 
     private void openAdminMenu(Player player) {
+        String yaml = """
+                Type: CHEST
+                Title: '&0&lVoidCore Admin'
+                Layout:
+                  - '#########'
+                  - '#T P R S#'
+                  - '####X####'
+                Settings:
+                  min_click_delay: 250
+                Events:
+                  Open:
+                    - 'sound: block.beacon.activate;volume=0.5;pitch=1.2'
+                Buttons:
+                  '#':
+                    display:
+                      material: BLACK_STAINED_GLASS_PANE
+                      name: ' '
+                  T:
+                    display:
+                      material: WHITE_BANNER
+                      name: '&b&lTeam Management'
+                      lore:
+                        - '&7Registered teams: &f%s'
+                        - '&eClick to view teams'
+                    actions:
+                      left:
+                        - 'command: team list'
+                  P:
+                    display:
+                      material: PLAYER_HEAD
+                      name: '&a&lOnline Players'
+                      lore:
+                        - '&7Players online: &f%s'
+                        - '&eClick to view online players'
+                    actions:
+                      left:
+                        - 'command: list'
+                  R:
+                    display:
+                      material: WRITABLE_BOOK
+                      name: '&e&lPending Requests'
+                      lore:
+                        - '&7Pending requests: &f%s'
+                        - '&7Use team owner controls to review requests'
+                        - '&eClick for help'
+                    actions:
+                      left:
+                        - 'tell: &ePending requests are delivered directly to team owners.'
+                  S:
+                    display:
+                      material: NETHER_STAR
+                      name: '&d&lVoidCore Status'
+                      lore:
+                        - '&7Plugin: &aEnabled'
+                        - '&7Teams: &f%s'
+                        - '&7Online: &f%s'
+                        - '&7Pending requests: &f%s'
+                    actions:
+                      left:
+                        - 'tell: &bVoidCore is running. &7Use /team and /voidcore to manage the SMP.'
+                  X:
+                    display:
+                      material: BARRIER
+                      name: '&c&lClose'
+                    actions:
+                      left:
+                        - 'close'
+                """.formatted(teams.size(), Bukkit.getOnlinePlayers().size(),
+                pendingRequests.size(), teams.size(), Bukkit.getOnlinePlayers().size(), pendingRequests.size());
+        if (openKaMenu(player, yaml, "voidcore:admin")) return;
+
         Inventory menu = Bukkit.createInventory(null, 27, Component.text("VoidCore Admin"));
         menu.setItem(10, menuItem(Material.WHITE_BANNER, "Team management",
                 "Teams: " + teams.size(), "Click to inspect all teams"));
@@ -669,6 +740,18 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 "Pending requests: " + pendingRequests.size()));
         player.openInventory(menu);
         adminMenus.add(player.getUniqueId());
+    }
+
+    private boolean openKaMenu(Player player, String yaml, String contextId) {
+        if (Bukkit.getPluginManager().getPlugin("KaMenu") == null) return false;
+        try {
+            Class<?> api = Class.forName("org.katacr.kamenu.api.KaMenuAPI");
+            return Boolean.TRUE.equals(api.getMethod("openYaml", Player.class, String.class, String.class)
+                    .invoke(null, player, yaml, contextId));
+        } catch (ReflectiveOperationException | LinkageError exception) {
+            getLogger().warning("Could not open KaMenu menu (" + contextId + "): " + exception.getMessage());
+            return false;
+        }
     }
 
     private void openAdminTeams(Player player) {
