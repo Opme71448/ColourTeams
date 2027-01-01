@@ -74,6 +74,10 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     }
 
     private void migrateLegacyTeamsFile() {
+        if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
+            getLogger().severe("Could not create VoidCore data folder; legacy migration cancelled.");
+            return;
+        }
         File legacyFile = new File(getDataFolder().getParentFile(), "ColourTeams/teams.yml");
         if (!legacyFile.isFile()) return;
 
