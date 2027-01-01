@@ -97,6 +97,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 try { team.owner = UUID.fromString(owner); } catch (IllegalArgumentException ignored) { }
             }
             if (team.owner == null && !team.members.isEmpty()) team.owner = team.members.iterator().next();
+            team.activity.addAll(teamSection.getStringList("activity"));
             teams.put(key, team);
         }
         for (Map.Entry<String, TeamData> entry : teams.entrySet()) {
@@ -115,6 +116,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             data.set(path + ".colour", team.colour);
             data.set(path + ".owner", team.owner == null ? null : team.owner.toString());
             data.set(path + ".members", team.members.stream().map(UUID::toString).toList());
+            data.set(path + ".activity", team.activity);
             Inventory chest = sharedChests.get(entry.getKey());
             if (chest != null) data.set(path + ".chest", chest.getContents());
         }
@@ -217,7 +219,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         Component formatted = Component.text("[" + teamData.name + "] ", colour)
                 .append(Component.text(player.getName(), colour))
                 .append(Component.text(": ", NamedTextColor.GRAY))
-                .append(LegacyComponentSerializer.legacySection().deserialize(event.getMessage()));
+                .append(Component.text(event.getMessage(), NamedTextColor.WHITE));
 
         // AsyncPlayerChatEvent is cancelled below, so Paper will not log this message.
         // Log it here to keep team members' chat visible in the server console.
@@ -288,6 +290,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 created.members.add(player.getUniqueId());
                 created.owner = player.getUniqueId();
                 membership.put(player.getUniqueId(), key);
+                recordActivity(created, player.getName() + " created the team.");
                 refreshPlayer(player);
                 saveTeams();
                 sender.sendMessage(Component.text("Created team " + created.name + ".", parsed));
@@ -334,6 +337,13 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 }
                 current.members.remove(player.getUniqueId());
                 membership.remove(player.getUniqueId());
+                if (player.getUniqueId().equals(current.owner) && !current.members.isEmpty()) {
+                    current.owner = current.members.iterator().next();
+                    Player newOwner = Bukkit.getPlayer(current.owner);
+                    if (newOwner != null) newOwner.sendMessage("You are now the owner of team " + current.name + ".");
+                }
+                recordActivity(current, player.getName() + " left the team.");
+                notifyTeam(current, player.getName() + " left the team.");
                 teamChatToggled.remove(player.getUniqueId());
                 removeFromScoreboard(player);
                 player.setPlayerListName(player.getName());
@@ -370,6 +380,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 }
                 current.members.add(requester.getUniqueId());
                 membership.put(requester.getUniqueId(), keyFor(current.name));
+                recordActivity(current, requester.getName() + " joined the team.");
+                notifyTeam(current, requester.getName() + " joined the team.");
                 refreshPlayer(requester);
                 saveTeams();
                 requester.sendMessage("Your request to join " + current.name + " was accepted!");
@@ -396,7 +408,95 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 }
                 invited.sendMessage(Component.text(player.getName() + " invited you to join " + current.name + ".", parseColour(current.colour)));
                 invited.sendMessage(Component.text("Type /team join " + current.name + " to join instantly. No accept command needed.", NamedTextColor.YELLOW));
+                recordActivity(current, player.getName() + " invited " + invited.getName() + ".");
                 sender.sendMessage("Invite sent to " + invited.getName() + ".");
+            }
+            case "kick" -> {
+                if (args.length != 2) {
+                    sender.sendMessage("Usage: /team kick <player>");
+                    return true;
+                }
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null || !player.getUniqueId().equals(current.owner)) {
+                    sender.sendMessage("Only the team owner can kick members.");
+                    return true;
+                }
+                Player target = Bukkit.getPlayerExact(args[1]);
+                if (target == null || teamOf(target.getUniqueId()) != current) {
+                    sender.sendMessage("That player is not an online member of your team.");
+                    return true;
+                }
+                if (target.getUniqueId().equals(current.owner)) {
+                    sender.sendMessage("The team owner cannot be kicked.");
+                    return true;
+                }
+                current.members.remove(target.getUniqueId());
+                membership.remove(target.getUniqueId());
+                teamChatToggled.remove(target.getUniqueId());
+                removeFromScoreboard(target);
+                target.setPlayerListName(target.getName());
+                target.sendMessage("You were kicked from team " + current.name + ".");
+                recordActivity(current, player.getName() + " kicked " + target.getName() + ".");
+                notifyTeam(current, target.getName() + " was kicked from the team.");
+                refreshPlayer(target);
+                saveTeams();
+                sender.sendMessage("Kicked " + target.getName() + " from the team.");
+            }
+            case "disable" -> {
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null || !player.getUniqueId().equals(current.owner)) {
+                    sender.sendMessage("Only the team owner can delete the team.");
+                    return true;
+                }
+                if (args.length != 2 || !args[1].equalsIgnoreCase("confirm")) {
+                    sender.sendMessage(Component.text("This permanently deletes " + current.name + ", removes all members, and deletes its shared chest. ", NamedTextColor.RED)
+                            .append(Component.text("[CONFIRM DELETE]", NamedTextColor.YELLOW)
+                                    .clickEvent(ClickEvent.runCommand("/team disable confirm"))));
+                    return true;
+                }
+                String deletedKey = membership.get(player.getUniqueId());
+                List<UUID> formerMembers = List.copyOf(current.members);
+                for (UUID memberId : formerMembers) {
+                    membership.remove(memberId);
+                    teamChatToggled.remove(memberId);
+                    Player member = Bukkit.getPlayer(memberId);
+                    if (member != null) {
+                        removeFromScoreboard(member);
+                        member.setPlayerListName(member.getName());
+                        member.sendMessage("Team " + current.name + " has been deleted by its owner.");
+                    }
+                }
+                teams.remove(deletedKey);
+                sharedChests.remove(deletedKey);
+                pendingRequests.entrySet().removeIf(entry -> entry.getValue().equals(deletedKey));
+                saveTeams();
+                sender.sendMessage("Team " + current.name + " and its shared chest have been deleted.");
+            }
+            case "locate" -> {
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null) {
+                    sender.sendMessage("You must be in a team to locate teammates.");
+                    return true;
+                }
+                sender.sendMessage(Component.text("Online teammates:", parseColour(current.colour)));
+                for (UUID memberId : current.members) {
+                    Player teammate = Bukkit.getPlayer(memberId);
+                    if (teammate == null) continue;
+                    String coords = "X: " + teammate.getLocation().getBlockX() + ", Y: "
+                            + teammate.getLocation().getBlockY() + ", Z: " + teammate.getLocation().getBlockZ();
+                    sender.sendMessage(Component.text(teammate.getName() + " — " + coords,
+                            teammate.getUniqueId().equals(player.getUniqueId()) ? NamedTextColor.WHITE : parseColour(current.colour)));
+                }
+            }
+            case "log" -> {
+                TeamData current = teamOf(player.getUniqueId());
+                if (current == null) {
+                    sender.sendMessage("You must be in a team to view its activity log.");
+                    return true;
+                }
+                sender.sendMessage(Component.text("Recent team activity:", parseColour(current.colour)));
+                if (current.activity.isEmpty()) sender.sendMessage("No activity recorded yet.");
+                else current.activity.stream().skip(Math.max(0, current.activity.size() - 10L)).forEach(sender::sendMessage);
             }
             case "chest" -> {
                 if (args.length != 1) {
@@ -557,6 +657,10 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         sender.sendMessage("/team chest");
         sender.sendMessage("/team invite <player>");
         sender.sendMessage("/team accept <player> /team reject <player>");
+        sender.sendMessage("/team kick <player>");
+        sender.sendMessage("/team locate");
+        sender.sendMessage("/team log");
+        sender.sendMessage("/team disable (owner only; confirm to delete)");
         sender.sendMessage("/team list");
     }
 
@@ -564,19 +668,30 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("teamchat")) return Collections.emptyList();
         if (args.length == 1) {
-            return filter(List.of("create", "join", "leave", "list", "chest", "invite", "accept", "reject"), args[0]);
+            return filter(List.of("create", "join", "leave", "list", "chest", "invite", "accept", "reject", "kick", "locate", "log", "disable"), args[0]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
             return filter(teams.values().stream().map(t -> t.name).toList(), args[1]);
         }
-        if (args.length == 2 && (args[0].equalsIgnoreCase("create") || args[0].equalsIgnoreCase("invite"))) {
-            List<String> suggestions = new ArrayList<>(List.of("black", "dark_blue", "dark_green", "dark_aqua",
-                    "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua",
-                    "red", "light_purple", "yellow", "white", "#FF55FF"));
-            if (args[0].equalsIgnoreCase("join")) {
-                teams.values().forEach(t -> suggestions.add(t.colour));
-            }
-            return filter(suggestions.stream().distinct().toList(), args[1]);
+        if (args.length == 2 && args[0].equalsIgnoreCase("create")) {
+            return filter(List.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple",
+                    "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple",
+                    "yellow", "white", "#FF55FF"), args[1]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("invite")) {
+            return filter(Bukkit.getOnlinePlayers().stream().filter(p -> teamOf(p.getUniqueId()) == null)
+                    .map(Player::getName).toList(), args[1]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("kick")) {
+            TeamData current = sender instanceof Player p ? teamOf(p.getUniqueId()) : null;
+            return current == null ? Collections.emptyList() : filter(current.members.stream()
+                    .filter(id -> !id.equals(current.owner)).map(Bukkit::getPlayer).filter(Objects::nonNull)
+                    .map(Player::getName).toList(), args[1]);
+        }
+        if (args.length == 2 && (args[0].equalsIgnoreCase("accept") || args[0].equalsIgnoreCase("reject"))) {
+            return filter(pendingRequests.entrySet().stream().filter(e -> sender instanceof Player p
+                    && Objects.equals(e.getValue(), membership.get(p.getUniqueId())))
+                    .map(e -> Bukkit.getPlayer(e.getKey())).filter(Objects::nonNull).map(Player::getName).toList(), args[1]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("join")) {
             return filter(teams.values().stream()
@@ -584,6 +699,18 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                     .map(t -> t.name).toList(), args[2]);
         }
         return Collections.emptyList();
+    }
+
+    private void recordActivity(TeamData team, String message) {
+        team.activity.add("[" + java.time.LocalTime.now().withNano(0) + "] " + message);
+        while (team.activity.size() > 20) team.activity.remove(0);
+    }
+
+    private void notifyTeam(TeamData team, String message) {
+        for (UUID memberId : List.copyOf(team.members)) {
+            Player member = Bukkit.getPlayer(memberId);
+            if (member != null) member.sendMessage(Component.text("[Team] " + message, NamedTextColor.YELLOW));
+        }
     }
 
     private List<String> filter(List<String> values, String input) {
@@ -596,6 +723,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         private final String colour;
         private UUID owner;
         private final Set<UUID> members = new LinkedHashSet<>();
+        private final List<String> activity = new ArrayList<>();
 
         private TeamData(String name, String colour) {
             this.name = name;
