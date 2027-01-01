@@ -667,8 +667,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 "Plugin: enabled", "Teams: " + teams.size(),
                 "Online players: " + Bukkit.getOnlinePlayers().size(),
                 "Pending requests: " + pendingRequests.size()));
-        adminMenus.add(player.getUniqueId());
         player.openInventory(menu);
+        adminMenus.add(player.getUniqueId());
     }
 
     private void openAdminTeams(Player player) {
@@ -683,8 +683,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                     "Members: " + team.members.size()));
         }
         menu.setItem(49, menuItem(Material.ARROW, "Back to admin menu"));
-        adminMenus.add(player.getUniqueId());
         player.openInventory(menu);
+        adminMenus.add(player.getUniqueId());
     }
 
     private void openAdminPlayers(Player player) {
@@ -698,8 +698,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                     "World: " + online.getWorld().getName()));
         }
         menu.setItem(49, menuItem(Material.ARROW, "Back to admin menu"));
-        adminMenus.add(player.getUniqueId());
         player.openInventory(menu);
+        adminMenus.add(player.getUniqueId());
     }
 
     private void openAdminRequests(Player player) {
@@ -714,8 +714,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                     "Requested team: " + (team == null ? "Unknown" : team.name)));
         }
         menu.setItem(49, menuItem(Material.ARROW, "Back to admin menu"));
-        adminMenus.add(player.getUniqueId());
         player.openInventory(menu);
+        adminMenus.add(player.getUniqueId());
     }
 
     private void openTeamMenu(Player player) {
