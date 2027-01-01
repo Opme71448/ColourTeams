@@ -31,6 +31,8 @@ import org.bukkit.scoreboard.Team;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -48,6 +50,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     @Override
     public void onEnable() {
         dataFile = new File(getDataFolder(), "teams.yml");
+        migrateLegacyTeamsFile();
         loadTeams();
         Objects.requireNonNull(getCommand("team")).setExecutor(this);
         Objects.requireNonNull(getCommand("team")).setTabCompleter(this);
@@ -67,6 +70,39 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         saveTeams();
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.setPlayerListName(null);
+        }
+    }
+
+    private void migrateLegacyTeamsFile() {
+        File legacyFile = new File(getDataFolder().getParentFile(), "ColourTeams/teams.yml");
+        if (!legacyFile.isFile()) return;
+
+        YamlConfiguration legacy = YamlConfiguration.loadConfiguration(legacyFile);
+        ConfigurationSection legacyTeams = legacy.getConfigurationSection("teams");
+        if (legacyTeams == null || legacyTeams.getKeys(false).isEmpty()) return;
+
+        if (dataFile.isFile()) {
+            YamlConfiguration current = YamlConfiguration.loadConfiguration(dataFile);
+            ConfigurationSection currentTeams = current.getConfigurationSection("teams);
+            if (currentTeams != null && !currentTeams.getKeys(false).isEmpty()) {
+                getLogger().info("Existing VoidCore team data found; legacy migration skipped.");
+                return;
+            }
+            try {
+                File backup = new File(getDataFolder(), "teams.yml.before-legacy-migration");
+                Files.copy(dataFile.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException exception) {
+                getLogger().severe("Could not back up existing teams.yml; migration cancelled: " + exception.getMessage());
+                return;
+            }
+        }
+
+        try {
+            Files.copy(legacyFile.toPath(), dataFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            getLogger().info("Migrated " + legacyTeams.getKeys(false).size()
+                    + " team(s) from plugins/ColourTeams/teams.yml.");
+        } catch (IOException exception) {
+            getLogger().severe("Could not migrate legacy team data: " + exception.getMessage());
         }
     }
 
