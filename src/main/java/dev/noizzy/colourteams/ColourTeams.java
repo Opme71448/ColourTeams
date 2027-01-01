@@ -9,6 +9,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Criteria;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -44,6 +47,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private final Set<UUID> teamMenus = new HashSet<>();
     private final Set<UUID> adminMenus = new HashSet<>();
     private final Map<UUID, String> pendingRequests = new HashMap<>();
+    private final Set<String> sidebarLines = new HashSet<>();
+    private Objective teamsSidebar;
     private File dataFile;
     private YamlConfiguration data;
 
@@ -62,6 +67,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         for (Player player : Bukkit.getOnlinePlayers()) {
             refreshPlayer(player);
         }
+        getServer().getScheduler().runTaskTimer(this, this::updateTeamsSidebar, 20L, 40L);
         getLogger().info("ColourTeams enabled with " + teams.size() + " team(s).");
     }
 
@@ -239,6 +245,50 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private TeamData teamOf(UUID uuid) {
         String key = membership.get(uuid);
         return key == null ? null : teams.get(key);
+    }
+
+    private void updateTeamsSidebar() {
+        Scoreboard scoreboard = Bukkit.getScoreboardManager().getMainScoreboard();
+        if (teamsSidebar == null || teamsSidebar.getScoreboard() == null) {
+            teamsSidebar = scoreboard.getObjective("voidcore_teams");
+            if (teamsSidebar == null) {
+                teamsSidebar = scoreboard.registerNewObjective("voidcore_teams", Criteria.DUMMY,
+                        Component.text("VOID S1", NamedTextColor.AQUA));
+            }
+        }
+        teamsSidebar.setDisplayName(Component.text("VOID S1", NamedTextColor.AQUA));
+        teamsSidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
+
+        for (String oldLine : sidebarLines) scoreboard.resetScores(oldLine);
+        sidebarLines.clear();
+
+        List<TeamData> sortedTeams = teams.values().stream()
+                .sorted(Comparator.comparing(team -> team.name.toLowerCase(Locale.ROOT)))
+                .toList();
+        int pageSize = 13;
+        int pageCount = Math.max(1, (sortedTeams.size() + pageSize - 1) / pageSize);
+        int page = (int) ((System.currentTimeMillis() / 5000L) % pageCount);
+        int start = page * pageSize;
+        int end = Math.min(sortedTeams.size(), start + pageSize);
+
+        if (sortedTeams.isEmpty()) {
+            addSidebarLine(scoreboard, "§7No teams created yet", 1);
+        } else {
+            int score = pageSize;
+            for (int i = start; i < end; i++) {
+                TeamData team = sortedTeams.get(i);
+                String leader = team.owner == null ? "Unknown" : Optional
+                        .ofNullable(Bukkit.getOfflinePlayer(team.owner).getName()).orElse("Unknown");
+                String line = "§b" + team.name + " §8- §f" + leader;
+                addSidebarLine(scoreboard, line, score--);
+            }
+        }
+        addSidebarLine(scoreboard, "§8Teams: " + sortedTeams.size() + "  •  " + (page + 1) + "/" + pageCount, 0);
+    }
+
+    private void addSidebarLine(Scoreboard scoreboard, String line, int score) {
+        sidebarLines.add(line);
+        teamsSidebar.getScore(line).setScore(score);
     }
 
     private void refreshPlayer(Player player) {
