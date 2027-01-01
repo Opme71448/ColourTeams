@@ -4,6 +4,8 @@ main: dev.noizzy.colourteams.ColourTeams
 api-version: '26.3'
 author: Noizzy
 description: All-in-one SMP systems including teams and administration.
+softdepend:
+  - KaMenu
 commands:
   team:
     description: Create, join, leave, and list teams.
