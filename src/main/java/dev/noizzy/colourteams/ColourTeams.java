@@ -143,6 +143,35 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             return TextColor.fromHexString(value);
         }
         String normalized = value.toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+        Map<String, String> extraColours = Map.ofEntries(
+                Map.entry("SILVER", "#C0C0C0"),
+                Map.entry("LIGHT_GRAY", "#D3D3D3"),
+                Map.entry("DARK_SILVER", "#A9A9A9"),
+                Map.entry("ROSE_GOLD", "#B76E79"),
+                Map.entry("GOLDEN", "#FFD700"),
+                Map.entry("BRONZE", "#CD7F32"),
+                Map.entry("COPPER", "#B87333"),
+                Map.entry("NAVY", "#000080"),
+                Map.entry("TEAL", "#008080"),
+                Map.entry("TURQUOISE", "#40E0D0"),
+                Map.entry("LIME", "#32CD32"),
+                Map.entry("MINT", "#98FF98"),
+                Map.entry("CORAL", "#FF7F50"),
+                Map.entry("SALMON", "#FA8072"),
+                Map.entry("PEACH", "#FFCBA4"),
+                Map.entry("LAVENDER", "#E6E6FA"),
+                Map.entry("VIOLET", "#8F00FF"),
+                Map.entry("INDIGO", "#4B0082"),
+                Map.entry("CRIMSON", "#DC143C"),
+                Map.entry("MAROON", "#800000"),
+                Map.entry("CHOCOLATE", "#7B3F00"),
+                Map.entry("BEIGE", "#F5F5DC"),
+                Map.entry("IVORY", "#FFFFF0"),
+                Map.entry("CHARCOAL", "#36454F"),
+                Map.entry("SLATE", "#708090")
+        );
+        String extraHex = extraColours.get(normalized);
+        if (extraHex != null) return TextColor.fromHexString(extraHex);
         try {
             ChatColor legacy = ChatColor.valueOf(normalized);
             if (legacy.isColor()) {
@@ -676,7 +705,10 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         if (args.length == 2 && args[0].equalsIgnoreCase("create")) {
             return filter(List.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple",
                     "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple",
-                    "yellow", "white", "#FF55FF"), args[1]);
+                    "yellow", "white", "silver", "light_gray", "dark_silver", "rose_gold", "golden",
+                    "bronze", "copper", "navy", "teal", "turquoise", "lime", "mint", "coral",
+                    "salmon", "peach", "lavender", "violet", "indigo", "crimson", "maroon",
+                    "chocolate", "beige", "ivory", "charcoal", "slate", "#FF55FF"), args[1]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("invite")) {
             return filter(Bukkit.getOnlinePlayers().stream().filter(p -> teamOf(p.getUniqueId()) == null)
