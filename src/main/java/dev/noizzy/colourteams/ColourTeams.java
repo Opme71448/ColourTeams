@@ -39,6 +39,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     private final Set<UUID> teamChatToggled = new HashSet<>();
     private final Map<String, Inventory> sharedChests = new HashMap<>();
     private final Set<UUID> teamMenus = new HashSet<>();
+    private final Set<UUID> adminMenus = new HashSet<>();
     private final Map<UUID, String> pendingRequests = new HashMap<>();
     private File dataFile;
     private YamlConfiguration data;
@@ -51,6 +52,8 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         Objects.requireNonNull(getCommand("team")).setTabCompleter(this);
         Objects.requireNonNull(getCommand("teamchat")).setExecutor(this);
         Objects.requireNonNull(getCommand("teamchat")).setTabCompleter(this);
+        Objects.requireNonNull(getCommand("voidcore")).setExecutor(this);
+        Objects.requireNonNull(getCommand("voidcore")).setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
         for (Player player : Bukkit.getOnlinePlayers()) {
             refreshPlayer(player);
@@ -277,6 +280,22 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("voidcore")) {
+            if (!sender.hasPermission("colourteams.admin")) {
+                sender.sendMessage("You do not have permission to use the VoidCore admin panel.");
+                return true;
+            }
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage("The VoidCore admin panel can only be opened in-game.");
+                return true;
+            }
+            if (args.length > 0) {
+                player.sendMessage("Usage: /voidcore");
+                return true;
+            }
+            openAdminMenu(player);
+            return true;
+        }
         if (command.getName().equalsIgnoreCase("teamchat")) {
             return handleTeamChat(sender, label, args);
         }
@@ -636,6 +655,69 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     }
 
 
+    private void openAdminMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 27, Component.text("VoidCore Admin"));
+        menu.setItem(10, menuItem(Material.WHITE_BANNER, "Team management",
+                "Teams: " + teams.size(), "Click to inspect all teams"));
+        menu.setItem(12, menuItem(Material.PLAYER_HEAD, "Online players",
+                "Online: " + Bukkit.getOnlinePlayers().size(), "Click to inspect online players"));
+        menu.setItem(14, menuItem(Material.WRITABLE_BOOK, "Pending join requests",
+                "Requests: " + pendingRequests.size(), "Click to inspect pending requests"));
+        menu.setItem(16, menuItem(Material.NETHER_STAR, "VoidCore status",
+                "Plugin: enabled", "Teams: " + teams.size(),
+                "Online players: " + Bukkit.getOnlinePlayers().size(),
+                "Pending requests: " + pendingRequests.size()));
+        adminMenus.add(player.getUniqueId());
+        player.openInventory(menu);
+    }
+
+    private void openAdminTeams(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 54, Component.text("VoidCore Admin: Teams"));
+        int slot = 0;
+        for (TeamData team : teams.values()) {
+            if (slot >= 45) break;
+            String ownerName = team.owner == null ? "Unknown" :
+                    Optional.ofNullable(Bukkit.getOfflinePlayer(team.owner).getName()).orElse("Unknown");
+            menu.setItem(slot++, menuItem(Material.WHITE_BANNER, team.name,
+                    "Owner: " + ownerName, "Colour: " + team.colour,
+                    "Members: " + team.members.size()));
+        }
+        menu.setItem(49, menuItem(Material.ARROW, "Back to admin menu"));
+        adminMenus.add(player.getUniqueId());
+        player.openInventory(menu);
+    }
+
+    private void openAdminPlayers(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 54, Component.text("VoidCore Admin: Players"));
+        int slot = 0;
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (slot >= 45) break;
+            TeamData team = teamOf(online.getUniqueId());
+            menu.setItem(slot++, menuItem(Material.PLAYER_HEAD, online.getName(),
+                    team == null ? "Team: None" : "Team: " + team.name,
+                    "World: " + online.getWorld().getName()));
+        }
+        menu.setItem(49, menuItem(Material.ARROW, "Back to admin menu"));
+        adminMenus.add(player.getUniqueId());
+        player.openInventory(menu);
+    }
+
+    private void openAdminRequests(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 54, Component.text("VoidCore Admin: Requests"));
+        int slot = 0;
+        for (Map.Entry<UUID, String> request : pendingRequests.entrySet()) {
+            if (slot >= 45) break;
+            OfflinePlayer requester = Bukkit.getOfflinePlayer(request.getKey());
+            TeamData team = teams.get(request.getValue());
+            String requesterName = Optional.ofNullable(requester.getName()).orElse(request.getKey().toString());
+            menu.setItem(slot++, menuItem(Material.PAPER, requesterName,
+                    "Requested team: " + (team == null ? "Unknown" : team.name)));
+        }
+        menu.setItem(49, menuItem(Material.ARROW, "Back to admin menu"));
+        adminMenus.add(player.getUniqueId());
+        player.openInventory(menu);
+    }
+
     private void openTeamMenu(Player player) {
         Inventory menu = Bukkit.createInventory(null, 54, Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"));
         menu.setItem(0, menuItem(Material.NETHER_STAR, "ᴄʀᴇᴀᴛᴇ ᴀ ᴛᴇᴀᴍ", "Use /team create <colour> <name>"));
@@ -744,8 +826,29 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     }
 
     @EventHandler
+    public void onAdminMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !adminMenus.contains(player.getUniqueId())) return;
+        String title = event.getView().title().toString();
+        if (!title.contains("VoidCore Admin")) return;
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+
+        int slot = event.getRawSlot();
+        if (title.equals(Component.text("VoidCore Admin").toString())) {
+            if (slot == 10) openAdminTeams(player);
+            else if (slot == 12) openAdminPlayers(player);
+            else if (slot == 14) openAdminRequests(player);
+        } else if (slot == 49) {
+            openAdminMenu(player);
+        }
+    }
+
+    @EventHandler
     public void onTeamMenuClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
-        if (event.getPlayer() instanceof Player player) teamMenus.remove(player.getUniqueId());
+        if (event.getPlayer() instanceof Player player) {
+            teamMenus.remove(player.getUniqueId());
+            adminMenus.remove(player.getUniqueId());
+        }
     }
 
     private Inventory getSharedChest(String teamKey, TeamData team) {
