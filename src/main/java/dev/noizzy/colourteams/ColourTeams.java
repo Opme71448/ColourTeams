@@ -1002,10 +1002,12 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
 
     @EventHandler
     public void onTeamMenuClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player) || !teamMenus.contains(player.getUniqueId())) return;
+        if (!(event.getWhoClicked() instanceof Player player)) return;
         boolean mainMenu = event.getView().title().equals(Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"));
         boolean colourMenu = event.getView().title().equals(Component.text("ᴄʜᴀɴɢᴇ ᴛᴇᴀᴍ ᴄᴏʟᴏᴜʀ"));
         if (!mainMenu && !colourMenu) return;
+        // Always lock the custom menu, even if its tracking set was cleared by
+        // another inventory closing event (for example when opened from KaMenu).
         event.setCancelled(true);
         if (event.getClickedInventory() != event.getView().getTopInventory()) return;
         int slot = event.getRawSlot();
@@ -1013,10 +1015,12 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
             ItemStack clicked = event.getCurrentItem();
             if (clicked == null || !clicked.hasItemMeta()) return;
             String colour = clicked.getItemMeta().getDisplayName();
+            if (colour == null || colour.isBlank()) return;
             player.closeInventory();
             player.performCommand("team colour " + colour);
             return;
         }
+        if (!teamMenus.contains(player.getUniqueId())) return;
         if (slot == 45) {
             player.closeInventory();
             player.performCommand("team leave");
