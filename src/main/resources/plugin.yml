@@ -1,9 +1,9 @@
-name: ColourTeams
+name: VoidCore
 version: '${version}'
 main: dev.noizzy.colourteams.ColourTeams
 api-version: '26.3'
 author: Noizzy
-description: Create coloured player teams with team chat and persistent membership.
+description: All-in-one SMP systems including teams and administration.
 commands:
   team:
     description: Create, join, leave, and list teams.
@@ -18,6 +18,9 @@ commands:
     usage: /voidcore
     aliases: [vcadmin, vca]
 permissions:
+  voidcore.admin:
+    description: Administer VoidCore.
+    default: op
   colourteams.admin:
-    description: Administer ColourTeams.
+    description: Legacy admin permission for compatibility.
     default: op
