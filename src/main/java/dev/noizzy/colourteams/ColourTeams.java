@@ -256,7 +256,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                         Component.text("VOID S1", NamedTextColor.AQUA));
             }
         }
-        teamsSidebar.setDisplayName(Component.text("VOID S1", NamedTextColor.AQUA));
+        teamsSidebar.setDisplayName("§bVOID S1");
         teamsSidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
 
         for (String oldLine : sidebarLines) scoreboard.resetScores(oldLine);
