@@ -29,6 +29,6 @@ tasks {
         }
     }
     jar {
-        archiveBaseName.set("ColourTeams")
+        archiveBaseName.set("VoidCore")
     }
 }
