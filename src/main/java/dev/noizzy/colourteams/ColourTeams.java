@@ -24,6 +24,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Team;
@@ -230,6 +231,22 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
                 scoreboardTeam.removeEntry(player.getName());
             }
         }
+    }
+
+    @EventHandler
+    public void onPluginListCommand(PlayerCommandPreprocessEvent event) {
+        String raw = event.getMessage().trim();
+        if (raw.isEmpty()) return;
+        String label = raw.substring(1).split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+        if (!label.equals("plugins") && !label.equals("pl")
+                && !label.equals("bukkit:plugins") && !label.equals("bukkit:pl")) return;
+
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        player.sendMessage(Component.text("Plugins (1): ", NamedTextColor.GRAY)
+                .append(Component.text("VoidCore", NamedTextColor.GREEN)));
+        player.sendMessage(Component.text("Supported by VoidCore • Developer: ", NamedTextColor.DARK_GRAY)
+                .append(Component.text("noizzy_fx", NamedTextColor.AQUA)));
     }
 
     @EventHandler
