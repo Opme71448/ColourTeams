@@ -802,12 +802,90 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
     }
 
     private void openTeamMenu(Player player) {
+        TeamData current = teamOf(player.getUniqueId());
+        String teamList = teams.values().stream()
+                .map(team -> "\"" + team.name.replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
+        String yaml = """
+                Type: CHEST
+                Title: '&0&lVoidCore &8| &bTeams'
+                Settings:
+                  min_click_delay: 250
+                Layout:
+                  - '#########'
+                  - '#C###I###'
+                  - '#########'
+                  - '#TTTTTTT#'
+                  - '#TTTTTTT#'
+                  - '##L#K#H##'
+                Buttons:
+                  '#':
+                    display:
+                      material: BLACK_STAINED_GLASS_PANE
+                      name: ' '
+                  C:
+                    display:
+                      material: NETHER_STAR
+                      name: '&b&lCreate a Team'
+                      lore:
+                        - '&7Create your own coloured team'
+                        - '&eUse /team create <colour> <name>'
+                    actions:
+                      left:
+                        - 'tell: &eExample: /team create aqua Phoenix'
+                  I:
+                    display:
+                      material: BOOK
+                      name: '&e&lTeam Directory'
+                      lore:
+                        - '&7Choose a team below to request to join'
+                  T:
+                    type: repeat
+                    source: '%s'
+                    item:
+                      display:
+                        material: WHITE_BANNER
+                        name: '&b{item.value}'
+                        lore:
+                          - '&7Click to request to join'
+                      actions:
+                        left:
+                          - 'command: team join {item.value}'
+                  L:
+                    display:
+                      material: BARRIER
+                      name: '&c&lLeave Team'
+                      lore:
+                        - '&7Leave your current team'
+                    actions:
+                      left:
+                        - 'command: team leave'
+                  K:
+                    display:
+                      material: CHEST
+                      name: '&6&lTeam Chest'
+                      lore:
+                        - '&7Open your shared team storage'
+                    actions:
+                      left:
+                        - 'command: team chest'
+                  H:
+                    display:
+                      material: PAINTING
+                      name: '&d&lChange Team Colour'
+                      lore:
+                        - '&7One-time change, team owner only'
+                    actions:
+                      left:
+                        - 'command: team colour'
+                """.formatted(teamList);
+        if (openKaMenu(player, yaml, "voidcore:teams")) return;
+
         Inventory menu = Bukkit.createInventory(null, 54, Component.text("ᴄᴏʟᴏᴜʀᴛᴇᴀᴍs"));
         menu.setItem(0, menuItem(Material.NETHER_STAR, "ᴄʀᴇᴀᴛᴇ ᴀ ᴛᴇᴀᴍ", "Use /team create <colour> <name>"));
         menu.setItem(4, menuItem(Material.BOOK, "ᴀᴠᴀɪʟᴀʙʟᴇ ᴛᴇᴀᴍs", "Click a team to request to join"));
-        if (teamOf(player.getUniqueId()) != null) {
+        if (current != null) {
             menu.setItem(45, menuItem(Material.BARRIER, "ʟᴇᴀᴠᴇ ᴛᴇᴀᴍ", "Click to leave your current team"));
-            TeamData current = teamOf(player.getUniqueId());
             menu.setItem(46, menuItem(Material.PAINTING, "ᴄʜᴀɴɢᴇ ᴛᴇᴀᴍ ᴄᴏʟᴏᴜʀ",
                     current.colourChangeUsed ? "One-time change already used" : "Owner only — one-time change"));
             menu.setItem(49, menuItem(Material.CHEST, "ᴛᴇᴀᴍ ᴄʜᴇsᴛ", "Click to open shared storage"));
