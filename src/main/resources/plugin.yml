@@ -13,6 +13,10 @@ commands:
     description: Send a message to your team or toggle team chat with /tc.
     usage: /teamchat <message>
     aliases: [tc]
+  voidcore:
+    description: Open the VoidCore admin dashboard.
+    usage: /voidcore
+    aliases: [vcadmin, vca]
 permissions:
   colourteams.admin:
     description: Administer ColourTeams.
