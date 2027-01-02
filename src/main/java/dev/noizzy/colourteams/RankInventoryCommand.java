@@ -104,6 +104,14 @@ public final class RankInventoryCommand implements Listener, TabExecutor {
         player.sendMessage(ChatColor.YELLOW + "Your pre-death inventory was backed up. Use /invback to restore it.");
     }
 
+    private org.bukkit.inventory.ItemStack[] readItems(String path) {
+        List<?> raw = backups.getList(path, Collections.emptyList());
+        return raw.stream()
+                .filter(org.bukkit.inventory.ItemStack.class::isInstance)
+                .map(org.bukkit.inventory.ItemStack.class::cast)
+                .toArray(org.bukkit.inventory.ItemStack[]::new);
+    }
+
     private boolean restoreInventory(CommandSender sender, Player target) {
         String path = "players." + target.getUniqueId();
         if (!backups.getBoolean(path + ".available", false)) {
@@ -114,8 +122,8 @@ public final class RankInventoryCommand implements Listener, TabExecutor {
             sender.sendMessage(ChatColor.RED + target.getName() + "'s inventory is not empty. Clear or move the current items first.");
             return true;
         }
-        target.getInventory().setContents(backups.getItemStackList(path + ".inventory").toArray(new org.bukkit.inventory.ItemStack[0]));
-        target.getInventory().setArmorContents(backups.getItemStackList(path + ".armor").toArray(new org.bukkit.inventory.ItemStack[0]));
+        target.getInventory().setContents(readItems(path + ".inventory"));
+        target.getInventory().setArmorContents(readItems(path + ".armor"));
         Object offhand = backups.get(path + ".offhand");
         if (offhand instanceof org.bukkit.inventory.ItemStack item) target.getInventory().setItemInOffHand(item);
         target.setLevel(backups.getInt(path + ".level"));
