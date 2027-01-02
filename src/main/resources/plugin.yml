@@ -24,6 +24,9 @@ commands:
   tspawn:
     description: Join the active Community Hall event.
     usage: /tspawn
+  endwar:
+    description: Start or cancel the 60-second End War countdown.
+    usage: /endwar or /endwar cancel
   voidcore:
     description: Open the VoidCore admin dashboard.
     usage: /voidcore
