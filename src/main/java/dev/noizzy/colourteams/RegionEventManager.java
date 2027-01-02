@@ -10,6 +10,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Enemy;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
@@ -19,6 +20,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -214,8 +216,7 @@ public final class RegionEventManager implements Listener, TabExecutor {
         event.blockList().removeIf(block -> inside(block.getLocation()));
     }
 
-    @EventHandler
-    public void onEventPvp(EntityDamageByEntityEvent event) {
+    // Prevent hostile mobs from spawning anywhere inside the protected region.\n    @EventHandler\n    public void onHostileMobSpawn(CreatureSpawnEvent event) {\n        if (event.getEntity() instanceof Enemy && inside(event.getLocation())) {\n            event.setCancelled(true);\n        }\n    }\n\n    @EventHandler\n    public void onEventPvp(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
         Player attacker = event.getDamager() instanceof Player p ? p : null;
         if (attacker != null && (inside(victim.getLocation()) || inside(attacker.getLocation()))) event.setCancelled(true);
