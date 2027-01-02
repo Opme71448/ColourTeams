@@ -148,14 +148,19 @@ public final class RegionEventManager implements Listener, TabExecutor {
                 if (!eventActive && returnLocations.isEmpty()) { sender.sendMessage("§eNo active event or saved participants."); return true; }
                 eventActive = false;
                 int count = returnLocations.size();
+                int returnedOnline = 0;
                 for (Map.Entry<UUID, Location> entry : new ArrayList<>(returnLocations.entrySet())) {
                     Player participant = Bukkit.getPlayer(entry.getKey());
-                    if (participant != null) participant.teleport(entry.getValue());
+                    if (participant != null) {
+                        participant.teleport(entry.getValue());
+                        returnLocations.remove(entry.getKey());
+                        returnedOnline++;
+                    }
                 }
-                returnLocations.clear();
                 save();
-                Bukkit.broadcastMessage("§b§lVOID S1 §8» §fCommunity Hall event ended. Participants returned to their previous locations.");
-                sender.sendMessage("§aReturned " + count + " participant(s) who are online. Offline return locations remain saved until they join.");
+                Bukkit.broadcastMessage("§b§lVOID S1 §8» §fCommunity Hall event ended. Online participants have been returned.");
+                sender.sendMessage("§aReturned " + returnedOnline + " online participant(s). " + returnLocations.size()
+                        + " offline return location(s) will be restored when those players next join.");
             }
             case "status" -> sender.sendMessage("§bEvent: " + (eventActive ? "§aACTIVE" : "§cINACTIVE")
                     + " §7| Saved participants: §f" + returnLocations.size());
