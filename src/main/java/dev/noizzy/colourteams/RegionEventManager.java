@@ -216,7 +216,16 @@ public final class RegionEventManager implements Listener, TabExecutor {
         event.blockList().removeIf(block -> inside(block.getLocation()));
     }
 
-    // Prevent hostile mobs from spawning anywhere inside the protected region.\n    @EventHandler\n    public void onHostileMobSpawn(CreatureSpawnEvent event) {\n        if (event.getEntity() instanceof Enemy && inside(event.getLocation())) {\n            event.setCancelled(true);\n        }\n    }\n\n    @EventHandler\n    public void onEventPvp(EntityDamageByEntityEvent event) {
+    // Prevent hostile mobs from spawning anywhere inside the protected region.
+    @EventHandler
+    public void onHostileMobSpawn(CreatureSpawnEvent event) {
+        if (event.getEntity() instanceof Enemy && inside(event.getLocation())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onEventPvp(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
         Player attacker = event.getDamager() instanceof Player p ? p : null;
         if (attacker != null && (inside(victim.getLocation()) || inside(attacker.getLocation()))) event.setCancelled(true);
