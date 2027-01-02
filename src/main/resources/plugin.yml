@@ -15,6 +15,15 @@ commands:
     description: Send a message to your team or toggle team chat with /tc.
     usage: /teamchat <message>
     aliases: [tc]
+  wand:
+    description: Get the VoidCore region selection wand.
+    usage: /wand
+  event:
+    description: Manage Community Hall events.
+    usage: /event <setspawn|setregion|start|end|status>
+  tspawn:
+    description: Join the active Community Hall event.
+    usage: /tspawn
   voidcore:
     description: Open the VoidCore admin dashboard.
     usage: /voidcore
