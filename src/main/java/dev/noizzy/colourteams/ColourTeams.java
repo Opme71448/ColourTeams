@@ -65,6 +65,7 @@ public final class ColourTeams extends JavaPlugin implements Listener, TabExecut
         Objects.requireNonNull(getCommand("voidcore")).setTabCompleter(this);
         new RegionEventManager(this).register();
         new EndWarCommand(this).register();
+        new RankInventoryCommand(this).register();
         getServer().getPluginManager().registerEvents(this, this);
         for (Player player : Bukkit.getOnlinePlayers()) {
             refreshPlayer(player);
