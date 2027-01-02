@@ -9,9 +9,6 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -20,7 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-public final class EndWarCommand implements TabExecutor, Listener {
+public final class EndWarCommand implements TabExecutor {
     private static final int COUNTDOWN_SECONDS = 60;
 
     private final JavaPlugin plugin;
@@ -36,7 +33,6 @@ public final class EndWarCommand implements TabExecutor, Listener {
     public void register() {
         Objects.requireNonNull(plugin.getCommand("endwar")).setExecutor(this);
         Objects.requireNonNull(plugin.getCommand("endwar")).setTabCompleter(this);
-        plugin.getServer().getPluginManager().registerEvents(this, plugin);
     }
 
     private boolean isAdmin(CommandSender sender) {
@@ -61,8 +57,17 @@ public final class EndWarCommand implements TabExecutor, Listener {
             return true;
         }
 
+        if (args.length == 1 && args[0].equalsIgnoreCase("stop")) {
+            if (!warActive) {
+                sender.sendMessage("§eThere is no active End War to stop.");
+                return true;
+            }
+            endWarAndReturn("§aAn admin has stopped End War.");
+            return true;
+        }
+
         if (args.length != 0) {
-            sender.sendMessage("§cUsage: /endwar or /endwar cancel");
+            sender.sendMessage("§cUsage: /endwar, /endwar cancel, or /endwar stop");
             return true;
         }
 
@@ -82,7 +87,7 @@ public final class EndWarCommand implements TabExecutor, Listener {
 
         secondsRemaining = COUNTDOWN_SECONDS;
         Bukkit.broadcastMessage("§5§lEND WAR §8» §fEveryone will be teleported to the End in §d60 seconds§f!");
-        Bukkit.broadcastMessage("§7An admin can cancel this with §f/endwar cancel§7.");
+        Bukkit.broadcastMessage("§7An admin can cancel the countdown with §f/endwar cancel§7, or stop the active war with §f/endwar stop§7.");
 
         countdownTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (secondsRemaining <= 0) {
@@ -131,14 +136,6 @@ public final class EndWarCommand implements TabExecutor, Listener {
         return true;
     }
 
-
-    @EventHandler
-    public void onPortalEnter(PlayerPortalEvent event) {
-        if (!warActive) return;
-        event.setCancelled(true);
-        endWarAndReturn("§cA player entered a portal. End War has ended; everyone is being returned.");
-    }
-
     private void endWarAndReturn(String announcement) {
         if (!warActive) return;
         warActive = false;
@@ -154,8 +151,9 @@ public final class EndWarCommand implements TabExecutor, Listener {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1 && isAdmin(sender) && "cancel".startsWith(args[0].toLowerCase(Locale.ROOT))) {
-            return List.of("cancel");
+        if (args.length == 1 && isAdmin(sender)) {
+            String typed = args[0].toLowerCase(Locale.ROOT);
+            return List.of("cancel", "stop").stream().filter(option -> option.startsWith(typed)).toList();
         }
         return Collections.emptyList();
     }
