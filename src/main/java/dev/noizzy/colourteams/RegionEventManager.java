@@ -19,6 +19,8 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -199,6 +201,17 @@ public final class RegionEventManager implements Listener, TabExecutor {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cThis area is protected by VoidCore.");
         }
+    }
+
+    // Keep explosions from destroying blocks inside the protected region.
+    @EventHandler
+    public void onEntityExplosion(EntityExplodeEvent event) {
+        event.blockList().removeIf(block -> inside(block.getLocation()));
+    }
+
+    @EventHandler
+    public void onBlockExplosion(BlockExplodeEvent event) {
+        event.blockList().removeIf(block -> inside(block.getLocation()));
     }
 
     @EventHandler
