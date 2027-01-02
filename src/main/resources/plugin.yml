@@ -27,6 +27,12 @@ commands:
   endwar:
     description: Start or cancel the 60-second End War countdown.
     usage: /endwar or /endwar cancel
+  rank:
+    description: View or set player ranks.
+    usage: /rank [player] or /rank set <player> <normal|admin|king>
+  invback:
+    description: Restore a saved pre-death inventory.
+    usage: /invback or /invback <player>
   voidcore:
     description: Open the VoidCore admin dashboard.
     usage: /voidcore
