@@ -114,8 +114,8 @@ public final class RankInventoryCommand implements Listener, TabExecutor {
             sender.sendMessage(ChatColor.RED + target.getName() + "'s inventory is not empty. Clear or move the current items first.");
             return true;
         }
-        target.getInventory().setContents((org.bukkit.inventory.ItemStack[]) backups.get(path + ".inventory"));
-        target.getInventory().setArmorContents((org.bukkit.inventory.ItemStack[]) backups.get(path + ".armor"));
+        target.getInventory().setContents(backups.getItemStackList(path + ".inventory").toArray(new org.bukkit.inventory.ItemStack[0]));
+        target.getInventory().setArmorContents(backups.getItemStackList(path + ".armor").toArray(new org.bukkit.inventory.ItemStack[0]));
         Object offhand = backups.get(path + ".offhand");
         if (offhand instanceof org.bukkit.inventory.ItemStack item) target.getInventory().setItemInOffHand(item);
         target.setLevel(backups.getInt(path + ".level"));
